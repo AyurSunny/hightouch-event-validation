@@ -1,0 +1,83 @@
+{
+  "metadata": {
+    "account_guids": "(provided as hashes)",
+    "user_id_hashes": [
+      "a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2"
+    ],
+    "platform": "ios",
+    "date_config": {
+      "mode": "days_back",
+      "days_back": 0,
+      "start_date": null,
+      "end_date": null
+    },
+    "validate_count_per_event": 3,
+    "validation_target": "properties",
+    "is_backend": false,
+    "environment": "staging",
+    "reference_md": "COMPLETE_CLIENT_EVENT_ATTRIBUTE_REFERENCE.md",
+    "timestamp": "2026-03-31T12:00:00.000000",
+    "validation_scope": "Custom + Placeholder attributes in properties (excludes auto-applied)"
+  },
+  "summary": {
+    "total_events": 45,
+    "total_unique_events": 8,
+    "validated_count": 24,
+    "skipped_untrackable": 0,
+    "skipped_already_validated": 21,
+    "total_valid": 18,
+    "total_invalid": 6,
+    "pass_rate": "75.0%"
+  },
+  "results": [
+    {
+      "event_name": "User Signed In",
+      "event_id": "0001",
+      "category": "KPI Events",
+      "occurrence": 1,
+      "status": "VALID",
+      "issues": []
+    },
+    {
+      "event_name": "Settings Changed",
+      "event_id": "0002",
+      "category": "KPI Events",
+      "occurrence": 1,
+      "status": "INVALID",
+      "issues": [
+        "MISSING_REQUIRED: setting_name (required attribute not found in properties)",
+        "INVALID_ENUM: setting_category (value: 'general', allowed: [privacy, notifications, display, account])"
+      ]
+    },
+    {
+      "event_name": "Button Clicked",
+      "event_id": "1001",
+      "category": "Click Events",
+      "occurrence": 3,
+      "status": "INVALID",
+      "issues": [
+        "INVALID_DATA_TYPE: screen_name (expected: string, got: number, value: 12345)"
+      ]
+    },
+    {
+      "event_name": "Home Screen",
+      "event_id": "2001",
+      "category": "Screen View Events",
+      "occurrence": 1,
+      "status": "VALID",
+      "issues": []
+    },
+    {
+      "event_name": "Form Submitted",
+      "event_id": "3001",
+      "category": "Other Events",
+      "occurrence": 1,
+      "status": "INVALID",
+      "issues": [
+        "MISSING_REQUIRED: form_name (required attribute not found in properties)",
+        "INVALID_ENUM: submission_result (value: 'error', allowed: [success, failure, validation_error])",
+        "INVALID_DATA_TYPE: field_count (expected: number, got: string, value: 'five')"
+      ]
+    }
+  ]
+}
