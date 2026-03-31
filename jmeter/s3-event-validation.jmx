@@ -1,0 +1,379 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<jmeterTestPlan version="1.2" properties="5.0" jmeter="5.6.3">
+  <hashTree>
+    <TestPlan guiclass="TestPlanGui" testclass="TestPlan" testname="S3 Event Validation">
+      <elementProp name="TestPlan.user_defined_variables" elementType="Arguments" guiclass="ArgumentsPanel" testclass="Arguments" testname="User Defined Variables">
+        <collectionProp name="Arguments.arguments"/>
+      </elementProp>
+    </TestPlan>
+    <hashTree>
+      <Arguments guiclass="ArgumentsPanel" testclass="Arguments" testname="Global Variables">
+        <collectionProp name="Arguments.arguments">
+          <elementProp name="expectedEventsFile" elementType="Argument">
+            <stringProp name="Argument.name">expectedEventsFile</stringProp>
+            <stringProp name="Argument.value">&lt;add_local_csv_PATH&gt;</stringProp>
+            <stringProp name="Argument.metadata">=</stringProp>
+          </elementProp>
+        </collectionProp>
+      </Arguments>
+      <hashTree/>
+      <ThreadGroup guiclass="ThreadGroupGui" testclass="ThreadGroup" testname="Thread Group">
+        <intProp name="ThreadGroup.num_threads">1</intProp>
+        <intProp name="ThreadGroup.ramp_time">1</intProp>
+        <boolProp name="ThreadGroup.same_user_on_next_iteration">true</boolProp>
+        <stringProp name="ThreadGroup.on_sample_error">continue</stringProp>
+        <elementProp name="ThreadGroup.main_controller" elementType="LoopController" guiclass="LoopControlPanel" testclass="LoopController" testname="Loop Controller">
+          <stringProp name="LoopController.loops">1</stringProp>
+          <boolProp name="LoopController.continue_forever">false</boolProp>
+        </elementProp>
+      </ThreadGroup>
+      <hashTree>
+        <JSR223Sampler guiclass="TestBeanGUI" testclass="JSR223Sampler" testname="JSR223 Sampler">
+          <stringProp name="cacheKey">true</stringProp>
+          <stringProp name="filename"></stringProp>
+          <stringProp name="parameters"></stringProp>
+          <stringProp name="script">import groovy.json.JsonSlurper
+import java.nio.file.Files
+import java.nio.file.Paths
+
+// Read filtered-events.json (output from Python script)
+def filePath = &quot;filtered-events.json&quot;
+def jsonFile = new File(filePath)
+
+if (!jsonFile.exists()) {
+    log.error(&quot;File not found: ${filePath}&quot;)
+    throw new Exception(&quot;filtered-events.json not found. Run s3-event-fetcher.py first.&quot;)
+}
+
+def jsonContent = jsonFile.text
+SampleResult.setResponseData(jsonContent.getBytes(&quot;UTF-8&quot;))
+SampleResult.setResponseCode(&quot;200&quot;)
+SampleResult.setResponseMessage(&quot;OK&quot;)
+SampleResult.setSuccessful(true)</stringProp>
+          <stringProp name="scriptLanguage">groovy</stringProp>
+        </JSR223Sampler>
+        <hashTree>
+          <JSR223Assertion guiclass="TestBeanGUI" testclass="JSR223Assertion" testname="Event Validation">
+            <stringProp name="scriptLanguage">groovy</stringProp>
+            <stringProp name="parameters"></stringProp>
+            <stringProp name="filename"></stringProp>
+            <stringProp name="cacheKey">true</stringProp>
+            <stringProp name="script">import groovy.json.JsonSlurper
+import java.nio.file.Files
+import java.nio.file.Paths
+
+// --------------------------------------------------
+// 1) Get response body
+// --------------------------------------------------
+def response = prev.getResponseDataAsString()
+if (!response) {
+    log.warn(&quot;Empty response, nothing to process.&quot;)
+    return
+}
+
+// --------------------------------------------------
+// 2) Parse JSON (data.getLiveSourceEvents.events[ { id, payload }, ... ])
+// --------------------------------------------------
+def root
+try {
+    root = new JsonSlurper().parseText(response)
+} catch (Exception e) {
+    log.error(&quot;Failed to parse JSON response&quot;, e)
+    return
+}
+
+def eventsList = root?.data?.getLiveSourceEvents?.events
+if (!(eventsList instanceof List)) {
+    log.warn(&quot;No events array found at data.getLiveSourceEvents.events&quot;)
+    return
+}
+
+// --------------------------------------------------
+// 3) Load expected events from CSV (single source of truth)
+//    - optional JMeter var: expectedEventsFile
+//    - fallback paths: jmeter/expected-events.csv, expected-events.csv
+// --------------------------------------------------
+List&lt;String&gt; expectedEvents = []
+String configuredPath = vars.get(&quot;expectedEventsFile&quot;)
+List&lt;String&gt; candidates = []
+
+if (configuredPath) {
+    candidates &lt;&lt; configuredPath
+}
+candidates &lt;&lt; &quot;jmeter/expected-events.csv&quot;
+candidates &lt;&lt; &quot;expected-events.csv&quot;
+
+String usedPath = null
+
+for (p in candidates) {
+    try {
+        def path = Paths.get(p)
+        if (Files.exists(path)) {
+            def allLines = Files.readAllLines(path)
+            expectedEvents = []
+            allLines.eachWithIndex { line, idx -&gt;
+            	if (idx == 0) return // Skip header
+            	def parts = line.split(&apos;,&apos;, 2)
+            	if (parts.length &gt; 0) {
+            		String eventName = parts[0].trim()
+            		if (eventName) {
+            			expectedEvents &lt;&lt; eventName
+        			}
+    			}
+		}
+		expectedEvents = expectedEvents.unique().sort()
+          usedPath = p
+          break
+        }
+    } catch (Exception ignore) {
+        // try next candidate
+    }
+}
+
+if (!usedPath) {
+    log.error(&quot;Could not load expected events from any of: ${candidates}&quot;)
+    expectedEvents = []
+} else {
+    log.info(&quot;Loaded ${expectedEvents.size()} expected events from &apos;${usedPath}&apos;&quot;)
+}
+
+// Load event categories from CSV (second column)
+Map&lt;String, String&gt; eventCategories = [:]
+if (usedPath) {
+    try {
+        def lines = Files.readAllLines(Paths.get(usedPath))
+        lines.eachWithIndex { line, idx -&gt;
+            if (idx == 0) return // Skip header
+            def parts = line.split(&apos;,&apos;, 2) // Split into max 2 parts
+            if (parts.length &gt;= 2) {
+                String eventName = parts[0].trim()
+                String rawCategory = parts[1].trim()
+                
+                // Simplify category names
+                String category = &quot;Uncategorized&quot;
+                if (rawCategory.contains(&quot;KPI&quot;)) {
+                    category = &quot;KPI Events&quot;
+                } else if (rawCategory.contains(&quot;Common Click&quot;)) {
+                    category = &quot;Common Click Events&quot;
+                } else if (rawCategory.contains(&quot;Common Screen View&quot;)) {
+                    category = &quot;Common Screen View Events&quot;
+                } else if (rawCategory.contains(&quot;Speciality Screen View&quot;)) {
+                    category = &quot;Speciality Screen View Events&quot;
+                } else if (rawCategory.contains(&quot;Speciality Object View&quot;)) {
+                    category = &quot;Speciality Object View Events&quot;
+                } else if (rawCategory.contains(&quot;Other Events&quot;)) {
+                    category = &quot;Other Events&quot;
+                }
+                
+                if (eventName &amp;&amp; category) {
+                    eventCategories[eventName] = category
+                }
+            }
+        }
+        log.info(&quot;Loaded ${eventCategories.size()} event categories&quot;)
+    } catch (Exception e) {
+        log.warn(&quot;Could not load categories from CSV: ${e.message}&quot;)
+    }
+}
+
+// --------------------------------------------------
+// 4) Build:
+//    - eventCounts: eventName -&gt; total count across all events
+//    - userEventStats: userId -&gt; (eventName -&gt; count)
+// --------------------------------------------------
+def eventCounts = [:].withDefault { 0 }
+def userEventStats = [:].withDefault { [:].withDefault { 0 } }
+
+// Classic for-each loop over all events
+for (ev in eventsList) {
+    def payload = ev.payload
+    if (!payload) {
+        log.debug(&quot;Event without payload: ${ev}&quot;)
+        continue
+    }
+
+    // Event name: prefer &apos;event&apos; (track), fall back to &apos;type&apos; (identify, etc.)
+    def eventName = payload.event ?: payload.type ?: &quot;UNKNOWN_EVENT&quot;
+
+    // userId comes from payload.userId
+    def userId = payload.userId
+    if (!userId) {
+        // optional: also try traits.userId if ever needed
+        userId = payload.context?.traits?.userId
+    }
+
+    // Global event count
+    eventCounts[eventName] = eventCounts[eventName] + 1
+
+    // Per-user event stats
+    if (userId) {
+        userEventStats[userId][eventName] = userEventStats[userId][eventName] + 1
+    } else {
+        log.debug(&quot;Event without userId: id=${ev.id}, eventName=${eventName}&quot;)
+    }
+}
+
+// --------------------------------------------------
+// 5) Presence check: which expected events are present / missing
+//    (based on eventCounts built from parsed JSON)
+// --------------------------------------------------
+def present = [:]   // eventName -&gt; count
+def missing = []
+
+expectedEvents.each { expectedName -&gt;
+    int count = eventCounts[expectedName] ?: 0
+    if (count &gt; 0) {
+        present[expectedName] = count
+    } else {
+        missing &lt;&lt; expectedName
+    }
+}
+
+// ---------- LOG: EVENT PRESENCE WITH CATEGORIES ----------
+log.info(&quot;========== EVENT PRESENCE REPORT ==========&quot;)
+
+// Categorize found and missing events
+def foundByCategory = [:].withDefault { [:] }
+def missingByCategory = [:].withDefault { [] }
+
+present.each { name, count -&gt;
+    String category = eventCategories[name] ?: &quot;Uncategorized&quot;
+    foundByCategory[category][name] = count
+}
+
+missing.each { name -&gt;
+    String category = eventCategories[name] ?: &quot;Uncategorized&quot;
+    missingByCategory[category] &lt;&lt; name
+}
+
+// Category order by priority
+def categoryOrder = [
+    &quot;KPI Events&quot;,
+    &quot;Common Click Events&quot;, 
+    &quot;Common Screen View Events&quot;,
+    &quot;Speciality Screen View Events&quot;,
+    &quot;Speciality Object View Events&quot;,
+    &quot;Other Events&quot;,
+    &quot;Uncategorized&quot;
+]
+
+def firstUserId = userEventStats.keySet().isEmpty() ? &quot;N/A&quot; : userEventStats.keySet().toList()[0]
+log.info(&quot;FOUND (${present.size()} / ${expectedEvents.size()} expected events) for userId ${firstUserId}:&quot;)
+log.info(&quot;&quot;)
+
+categoryOrder.each { category -&gt;
+    def events = foundByCategory[category]
+    if (events &amp;&amp; !events.isEmpty()) {
+        def sortedEvents = events.sort { it.key }
+        log.info(&quot;  [${category}] - ${sortedEvents.size()} events&quot;)
+        sortedEvents.each { name, count -&gt;
+            log.info(&quot;    ${name}  -&gt;  ${count} occurrence(s)&quot;)
+        }
+        log.info(&quot;&quot;)
+    }
+}
+
+log.info(&quot;-------------------------------------------&quot;)
+log.info(&quot;MISSING (${missing.size()} events):&quot;)
+log.info(&quot;&quot;)
+
+categoryOrder.each { category -&gt;
+    def events = missingByCategory[category]
+    if (events &amp;&amp; !events.isEmpty()) {
+        def sortedEvents = events.sort()
+        log.info(&quot;  [${category}] - ${sortedEvents.size()} events&quot;)
+        sortedEvents.each { name -&gt;
+            log.info(&quot;    ${name}&quot;)
+        }
+        log.info(&quot;&quot;)
+    }
+}
+
+log.info(&quot;===========================================&quot;)
+
+// Fail if any missing events
+if (!missing.isEmpty()) {
+    AssertionResult.setFailure(true)
+    AssertionResult.setFailureMessage(&quot;Missing events: ${missing}&quot;)
+}</stringProp>
+          </JSR223Assertion>
+          <hashTree/>
+        </hashTree>
+      </hashTree>
+      <ResultCollector guiclass="ViewResultsFullVisualizer" testclass="ResultCollector" testname="View Results Tree">
+        <boolProp name="ResultCollector.error_logging">false</boolProp>
+        <objProp>
+          <name>saveConfig</name>
+          <value class="SampleSaveConfiguration">
+            <time>true</time>
+            <latency>true</latency>
+            <timestamp>true</timestamp>
+            <success>true</success>
+            <label>true</label>
+            <code>true</code>
+            <message>true</message>
+            <threadName>true</threadName>
+            <dataType>true</dataType>
+            <encoding>false</encoding>
+            <assertions>true</assertions>
+            <subresults>true</subresults>
+            <responseData>false</responseData>
+            <samplerData>false</samplerData>
+            <xml>false</xml>
+            <fieldNames>true</fieldNames>
+            <responseHeaders>false</responseHeaders>
+            <requestHeaders>false</requestHeaders>
+            <responseDataOnError>false</responseDataOnError>
+            <saveAssertionResultsFailureMessage>true</saveAssertionResultsFailureMessage>
+            <assertionsResultsToSave>0</assertionsResultsToSave>
+            <bytes>true</bytes>
+            <sentBytes>true</sentBytes>
+            <url>true</url>
+            <threadCounts>true</threadCounts>
+            <idleTime>true</idleTime>
+            <connectTime>true</connectTime>
+          </value>
+        </objProp>
+        <stringProp name="filename"></stringProp>
+      </ResultCollector>
+      <hashTree/>
+      <ResultCollector guiclass="StatVisualizer" testclass="ResultCollector" testname="Aggregate Report">
+        <boolProp name="ResultCollector.error_logging">false</boolProp>
+        <objProp>
+          <name>saveConfig</name>
+          <value class="SampleSaveConfiguration">
+            <time>true</time>
+            <latency>true</latency>
+            <timestamp>true</timestamp>
+            <success>true</success>
+            <label>true</label>
+            <code>true</code>
+            <message>true</message>
+            <threadName>true</threadName>
+            <dataType>true</dataType>
+            <encoding>false</encoding>
+            <assertions>true</assertions>
+            <subresults>true</subresults>
+            <responseData>false</responseData>
+            <samplerData>false</samplerData>
+            <xml>false</xml>
+            <fieldNames>true</fieldNames>
+            <responseHeaders>false</responseHeaders>
+            <requestHeaders>false</requestHeaders>
+            <responseDataOnError>false</responseDataOnError>
+            <saveAssertionResultsFailureMessage>true</saveAssertionResultsFailureMessage>
+            <assertionsResultsToSave>0</assertionsResultsToSave>
+            <bytes>true</bytes>
+            <sentBytes>true</sentBytes>
+            <url>true</url>
+            <threadCounts>true</threadCounts>
+            <idleTime>true</idleTime>
+            <connectTime>true</connectTime>
+          </value>
+        </objProp>
+        <stringProp name="filename"></stringProp>
+      </ResultCollector>
+      <hashTree/>
+    </hashTree>
+  </hashTree>
+</jmeterTestPlan>

@@ -1,0 +1,655 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>S3 Event Validation Report - properties</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, sans-serif;
+            background: linear-gradient(135deg, #1a1a2e 0%, #16213e 100%);
+            min-height: 100vh;
+            color: #e4e4e7;
+            line-height: 1.6;
+        }
+
+        .container {
+            max-width: 1400px;
+            margin: 0 auto;
+            padding: 2rem;
+        }
+
+        /* Header */
+        .header {
+            text-align: center;
+            margin-bottom: 2rem;
+            padding: 2rem;
+            background: linear-gradient(135deg, #0f3460 0%, #1a1a40 100%);
+            border-radius: 16px;
+            border: 1px solid #3a3a5c;
+            box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3);
+        }
+
+        .header h1 {
+            font-size: 2rem;
+            font-weight: 700;
+            background: linear-gradient(90deg, #00d9ff, #00ff88);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+            margin-bottom: 0.5rem;
+        }
+
+        .header .subtitle {
+            color: #94a3b8;
+            font-size: 0.95rem;
+        }
+
+        .header .timestamp {
+            color: #64748b;
+            font-size: 0.85rem;
+            margin-top: 0.5rem;
+        }
+
+        /* Summary Cards */
+        .summary-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+            gap: 1rem;
+            margin-bottom: 2rem;
+        }
+
+        .card {
+            background: linear-gradient(135deg, #1e1e3f 0%, #2a2a4a 100%);
+            border-radius: 12px;
+            padding: 1.5rem;
+            border: 1px solid #3a3a5c;
+            text-align: center;
+            transition: transform 0.2s, box-shadow 0.2s;
+        }
+
+        .card:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 8px 24px rgba(0, 0, 0, 0.3);
+        }
+
+        .card .value {
+            font-size: 2.2rem;
+            font-weight: 700;
+            margin-bottom: 0.25rem;
+        }
+
+        .card .label {
+            color: #94a3b8;
+            font-size: 0.85rem;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+
+        .card.primary .value { color: #00d9ff; }
+        .card.success .value { color: #22c55e; }
+        .card.danger .value { color: #ef4444; }
+        .card.warning .value { color: #f59e0b; }
+        .card.info .value { color: #8b5cf6; }
+
+        /* Metadata */
+        .metadata {
+            background: #1e1e3f;
+            border-radius: 12px;
+            padding: 1.5rem;
+            margin-bottom: 2rem;
+            border: 1px solid #3a3a5c;
+        }
+
+        .metadata h3 {
+            color: #00d9ff;
+            margin-bottom: 1rem;
+            font-size: 1rem;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+
+        .metadata-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+            gap: 0.75rem;
+        }
+
+        .metadata-item {
+            display: flex;
+            gap: 0.5rem;
+        }
+
+        .metadata-item .key {
+            color: #64748b;
+            min-width: 140px;
+        }
+
+        .metadata-item .val {
+            color: #e4e4e7;
+            word-break: break-all;
+        }
+
+        /* Category Section */
+        .category {
+            background: #1e1e3f;
+            border-radius: 12px;
+            margin-bottom: 1.5rem;
+            border: 1px solid #3a3a5c;
+            overflow: hidden;
+        }
+
+        .category-header {
+            background: linear-gradient(90deg, #0f3460 0%, #1a1a40 100%);
+            padding: 1rem 1.5rem;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            cursor: pointer;
+            user-select: none;
+        }
+
+        .category-header:hover {
+            background: linear-gradient(90deg, #153a6e 0%, #222250 100%);
+        }
+
+        .category-header h2 {
+            font-size: 1.1rem;
+            font-weight: 600;
+            color: #f8fafc;
+        }
+
+        .category-stats {
+            display: flex;
+            gap: 1rem;
+            font-size: 0.85rem;
+        }
+
+        .category-stats span {
+            padding: 0.25rem 0.75rem;
+            border-radius: 20px;
+            font-weight: 500;
+        }
+
+        .stat-valid { background: rgba(34, 197, 94, 0.2); color: #22c55e; }
+        .stat-invalid { background: rgba(239, 68, 68, 0.2); color: #ef4444; }
+        .stat-not-triggered { background: rgba(148, 163, 184, 0.2); color: #94a3b8; }
+
+        .category-content {
+            padding: 0;
+        }
+
+        /* Event Row */
+        .event-row {
+            display: flex;
+            align-items: flex-start;
+            padding: 1rem 1.5rem;
+            border-bottom: 1px solid #2a2a4a;
+            transition: background 0.2s;
+        }
+
+        .event-row:last-child {
+            border-bottom: none;
+        }
+
+        .event-row:hover {
+            background: rgba(255, 255, 255, 0.02);
+        }
+
+        .event-status {
+            width: 32px;
+            height: 32px;
+            border-radius: 8px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1rem;
+            margin-right: 1rem;
+            flex-shrink: 0;
+        }
+
+        .status-valid {
+            background: rgba(34, 197, 94, 0.15);
+            color: #22c55e;
+        }
+
+        .status-invalid {
+            background: rgba(239, 68, 68, 0.15);
+            color: #ef4444;
+        }
+
+        .status-not-triggered {
+            background: rgba(148, 163, 184, 0.1);
+            color: #64748b;
+        }
+
+        .event-info {
+            flex: 1;
+        }
+
+        .event-name {
+            font-weight: 600;
+            color: #f8fafc;
+            margin-bottom: 0.25rem;
+        }
+
+        .event-id {
+            color: #00d9ff;
+            font-family: 'Monaco', 'Consolas', monospace;
+            font-size: 0.85rem;
+            margin-right: 0.5rem;
+        }
+
+        .event-meta {
+            font-size: 0.85rem;
+            color: #64748b;
+        }
+
+        .event-meta .validated {
+            color: #94a3b8;
+        }
+
+        .event-meta .valid-count {
+            color: #22c55e;
+        }
+
+        .event-meta .invalid-count {
+            color: #ef4444;
+        }
+
+        /* Issues */
+        .issues {
+            margin-top: 0.75rem;
+            padding: 0.75rem;
+            background: rgba(239, 68, 68, 0.1);
+            border-radius: 8px;
+            border-left: 3px solid #ef4444;
+        }
+
+        .issues-title {
+            font-size: 0.8rem;
+            color: #ef4444;
+            margin-bottom: 0.5rem;
+            font-weight: 600;
+        }
+
+        .issue-item {
+            font-size: 0.8rem;
+            color: #fca5a5;
+            padding: 0.25rem 0;
+            font-family: 'Monaco', 'Consolas', monospace;
+            word-break: break-all;
+        }
+
+        .issues-more {
+            font-size: 0.75rem;
+            color: #94a3b8;
+            font-style: italic;
+            margin-top: 0.5rem;
+        }
+
+        /* Placeholders */
+        .placeholders {
+            margin-top: 0.5rem;
+        }
+
+        .placeholder-tag {
+            display: inline-block;
+            background: rgba(139, 92, 246, 0.2);
+            color: #a78bfa;
+            padding: 0.15rem 0.5rem;
+            border-radius: 4px;
+            font-size: 0.75rem;
+            margin-right: 0.25rem;
+            margin-bottom: 0.25rem;
+        }
+
+        /* Footer */
+        .footer {
+            text-align: center;
+            padding: 2rem;
+            color: #64748b;
+            font-size: 0.85rem;
+        }
+
+        .footer a {
+            color: #00d9ff;
+            text-decoration: none;
+        }
+
+        /* Pass Rate Indicator */
+        .pass-rate-bar {
+            height: 8px;
+            background: #2a2a4a;
+            border-radius: 4px;
+            overflow: hidden;
+            margin-top: 0.5rem;
+        }
+
+        .pass-rate-fill {
+            height: 100%;
+            background: linear-gradient(90deg, #22c55e, #16a34a);
+            border-radius: 4px;
+            transition: width 0.5s ease;
+        }
+
+        /* Collapsible */
+        .collapse-icon {
+            transition: transform 0.2s;
+            color: #64748b;
+        }
+
+        .category.collapsed .collapse-icon {
+            transform: rotate(-90deg);
+        }
+
+        .category.collapsed .category-content {
+            display: none;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>🔍 S3 Event properties Validation Report</h1>
+            <div class="subtitle">BACKEND-EVENTS: Validating properties (Custom + Placeholder Attributes)</div>
+            <div class="timestamp">Generated: 2026-03-30T13:56:20.443181 · 🌐 STAGING · ⏱ 22.9s</div>
+        </div>
+
+        <div class="summary-grid">
+            <div class="card primary">
+                <div class="value">10</div>
+                <div class="label">Total Events</div>
+            </div>
+            <div class="card info">
+                <div class="value">3</div>
+                <div class="label">Unique Types</div>
+            </div>
+            <div class="card primary">
+                <div class="value">8</div>
+                <div class="label">Validated</div>
+            </div>
+            <div class="card success">
+                <div class="value">0</div>
+                <div class="label">Valid</div>
+            </div>
+            <div class="card danger">
+                <div class="value">8</div>
+                <div class="label">Invalid</div>
+            </div>
+            <div class="card warning">
+                <div class="value">3</div>
+                <div class="label">Not Triggered</div>
+            </div>
+            <div class="card">
+                <div class="value" style="color: #ef4444;">0.0%</div>
+                <div class="label">Pass Rate</div>
+                <div class="pass-rate-bar">
+                    <div class="pass-rate-fill" style="width: 0.0%;"></div>
+                </div>
+            </div>
+            <div class="card info">
+                <div class="value">6</div>
+                <div class="label">Defined Events</div>
+            </div>
+        </div>
+
+        <div class="metadata">
+            <h3>📋 Configuration</h3>
+            <div class="metadata-grid">
+                <div class="metadata-item">
+                    <span class="key">Platform:</span>
+                    <span class="val">ANDROID</span>
+                </div>
+                <div class="metadata-item">
+                    <span class="key">User ID Hash(es):</span>
+                    <span class="val">a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2</span>
+                </div>
+                <div class="metadata-item">
+                    <span class="key">Date Mode:</span>
+                    <span class="val">days_back</span>
+                </div>
+                <div class="metadata-item">
+                    <span class="key">Validate Count:</span>
+                    <span class="val">3 per event type</span>
+                </div>
+
+                <div class="metadata-item">
+                    <span class="key">Days Back:</span>
+                    <span class="val">0 (0=today) → 2026-03-30</span>
+                </div>
+
+            </div>
+        </div>
+
+        <h2 style="color: #00d9ff; margin-bottom: 1rem; font-size: 1.2rem;">📊 Event Coverage by Category (properties validation)</h2>
+
+        <div class="category">
+            <div class="category-header" onclick="this.parentElement.classList.toggle('collapsed')">
+                <h2>KPI Events (0XXX)</h2>
+                <div class="category-stats">
+                    <span class="stat-valid">✓ 0</span>
+                    <span class="stat-invalid">✗ 0</span>
+                    <span class="stat-not-triggered">○ 1</span>
+                    <span class="collapse-icon">▼</span>
+                </div>
+            </div>
+            <div class="category-content">
+
+                <div class="event-row">
+                    <div class="event-status status-not-triggered">○</div>
+                    <div class="event-info">
+                        <div class="event-name">
+                            <span class="event-id">[0013]</span>
+                            Service Monitoring Changed
+                        </div>
+
+                        <div class="event-meta">Not triggered in test data</div>
+
+                        <div class="placeholders">
+
+                            <span class="placeholder-tag">tx_events</span>
+
+                        </div>
+
+                    </div>
+                </div>
+
+            </div>
+        </div>
+
+        <div class="category">
+            <div class="category-header" onclick="this.parentElement.classList.toggle('collapsed')">
+                <h2>Other Events (3XXX)</h2>
+                <div class="category-stats">
+                    <span class="stat-valid">✓ 0</span>
+                    <span class="stat-invalid">✗ 3</span>
+                    <span class="stat-not-triggered">○ 2</span>
+                    <span class="collapse-icon">▼</span>
+                </div>
+            </div>
+            <div class="category-content">
+
+                <div class="event-row">
+                    <div class="event-status status-invalid">✗</div>
+                    <div class="event-info">
+                        <div class="event-name">
+                            <span class="event-id">[4001]</span>
+                            User Account Changed
+                        </div>
+
+                        <div class="event-meta">
+                            <span class="validated">3 validated</span> · 
+                            <span class="valid-count">0 valid</span> · 
+                            <span class="invalid-count">3 invalid</span> · <span style="color:#64748b;">📅 2026-03-30</span>
+                        </div>
+
+                        <div class="placeholders">
+
+                            <span class="placeholder-tag">acct_guid_required</span>
+
+                            <span class="placeholder-tag">tx_events</span>
+
+                        </div>
+
+                        <div class="issues">
+                            <div class="issues-title">Validation Issues (properties):</div>
+
+                            <div class="issue-item">• INVALID_ENUM: account_state.previous (value: &#x27;null&#x27;, allowed: [active,  suspended,  deleted])</div>
+
+                            <div class="issue-item">• INVALID_ENUM: subscription.plan_tier.previous (value: &#x27;null&#x27;, allowed: [basic,  advanced,  advanced pending,  basic pending])</div>
+
+                            <div class="issue-item">• INVALID_DATA_TYPE: att_customer.previous (expected: boolean, got: str, value: &#x27;true&#x27;)</div>
+
+                            <div class="issue-item">• INVALID_DATA_TYPE: att_customer.new (expected: boolean, got: str, value: &#x27;true&#x27;)</div>
+
+                            <div class="issue-item">• INVALID_ENUM: account_state.previous (value: &#x27;null&#x27;, allowed: [active,  suspended,  deleted])</div>
+
+                            <div class="issue-item">• INVALID_ENUM: subscription.plan_tier.previous (value: &#x27;null&#x27;, allowed: [basic,  advanced,  advanced pending,  basic pending])</div>
+
+                            <div class="issue-item">• INVALID_DATA_TYPE: att_customer.previous (expected: boolean, got: str, value: &#x27;true&#x27;)</div>
+
+                            <div class="issue-item">• INVALID_DATA_TYPE: att_customer.new (expected: boolean, got: str, value: &#x27;true&#x27;)</div>
+
+                            <div class="issue-item">• INVALID_DATA_TYPE: att_customer.previous (expected: boolean, got: str, value: &#x27;true&#x27;)</div>
+
+                            <div class="issue-item">• INVALID_DATA_TYPE: att_customer.new (expected: boolean, got: str, value: &#x27;true&#x27;)</div>
+
+                        </div>
+
+                    </div>
+                </div>
+
+                <div class="event-row">
+                    <div class="event-status status-invalid">✗</div>
+                    <div class="event-info">
+                        <div class="event-name">
+                            <span class="event-id">[4002]</span>
+                            Device Registered
+                        </div>
+
+                        <div class="event-meta">
+                            <span class="validated">2 validated</span> · 
+                            <span class="valid-count">0 valid</span> · 
+                            <span class="invalid-count">2 invalid</span> · <span style="color:#64748b;">📅 2026-03-30</span>
+                        </div>
+
+                        <div class="placeholders">
+
+                            <span class="placeholder-tag">current_subscription</span>
+
+                            <span class="placeholder-tag">device_guid_required</span>
+
+                            <span class="placeholder-tag">tx_events</span>
+
+                        </div>
+
+                        <div class="issues">
+                            <div class="issues-title">Validation Issues (properties):</div>
+
+                            <div class="issue-item">• INVALID_DATA_TYPE: new_user_registration (expected: boolean, got: str, value: &#x27;true&#x27;)</div>
+
+                            <div class="issue-item">• INVALID_DATA_TYPE: att_customer (expected: boolean, got: str, value: &#x27;true&#x27;)</div>
+
+                            <div class="issue-item">• INVALID_DATA_TYPE: new_user_registration (expected: boolean, got: str, value: &#x27;true&#x27;)</div>
+
+                            <div class="issue-item">• INVALID_DATA_TYPE: att_customer (expected: boolean, got: str, value: &#x27;true&#x27;)</div>
+
+                        </div>
+
+                    </div>
+                </div>
+
+                <div class="event-row">
+                    <div class="event-status status-not-triggered">○</div>
+                    <div class="event-info">
+                        <div class="event-name">
+                            <span class="event-id">[4003]</span>
+                            Device Disabled
+                        </div>
+
+                        <div class="event-meta">Not triggered in test data</div>
+
+                        <div class="placeholders">
+
+                            <span class="placeholder-tag">current_subscription</span>
+
+                            <span class="placeholder-tag">device_guid_required</span>
+
+                        </div>
+
+                    </div>
+                </div>
+
+                <div class="event-row">
+                    <div class="event-status status-not-triggered">○</div>
+                    <div class="event-info">
+                        <div class="event-name">
+                            <span class="event-id">[4004]</span>
+                            ATT CSI Notification Received
+                        </div>
+
+                        <div class="event-meta">Not triggered in test data</div>
+
+                        <div class="placeholders">
+
+                            <span class="placeholder-tag">current_subscription</span>
+
+                            <span class="placeholder-tag">device_guid_required</span>
+
+                        </div>
+
+                    </div>
+                </div>
+
+                <div class="event-row">
+                    <div class="event-status status-invalid">✗</div>
+                    <div class="event-info">
+                        <div class="event-name">
+                            <span class="event-id">[4005]</span>
+                            Micropush Threat Alert Sent
+                        </div>
+
+                        <div class="event-meta">
+                            <span class="validated">3 validated</span> · 
+                            <span class="valid-count">0 valid</span> · 
+                            <span class="invalid-count">3 invalid</span> · <span style="color:#64748b;">📅 2026-03-30</span>
+                        </div>
+
+                        <div class="placeholders">
+
+                            <span class="placeholder-tag">current_subscription</span>
+
+                            <span class="placeholder-tag">device_guid_required</span>
+
+                        </div>
+
+                        <div class="issues">
+                            <div class="issues-title">Validation Issues (properties):</div>
+
+                            <div class="issue-item">• INVALID_DATA_TYPE: att_customer (expected: boolean, got: str, value: &#x27;true&#x27;)</div>
+
+                            <div class="issue-item">• INVALID_DATA_TYPE: att_customer (expected: boolean, got: str, value: &#x27;true&#x27;)</div>
+
+                            <div class="issue-item">• INVALID_DATA_TYPE: att_customer (expected: boolean, got: str, value: &#x27;true&#x27;)</div>
+
+                        </div>
+
+                    </div>
+                </div>
+
+            </div>
+        </div>
+
+        <div class="footer">
+            <p>S3 Event properties Validator · BACKEND-EVENTS · Event Validation QA</p>
+        </div>
+    </div>
+</body>
+</html>

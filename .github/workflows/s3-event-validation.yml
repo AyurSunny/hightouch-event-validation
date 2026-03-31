@@ -1,0 +1,273 @@
+name: S3 Event Validation
+
+on:
+  workflow_dispatch:
+    inputs:
+
+      # ── ACCOUNT IDENTIFIER (one required) ────────────────────────────────────
+      account-guid:
+        description: '--account-guid (raw GUID, will be SHA256 hashed automatically)'
+        type: string
+        required: false
+        default: ''
+
+      account-guid-hash:
+        description: '--account-guid-hash (pre-hashed userId, used directly)'
+        type: string
+        required: false
+        default: ''
+
+      # ── OPTIONAL: TEXT INPUTS WITH DEFAULTS ──────────────────────────────────
+      platform:
+        description: '--platform'
+        type: choice
+        options:
+          - ios
+          - android
+          - both
+        default: ios
+
+      days-back:
+        description: '--days-back (number of days to look back, 0 = today only)'
+        type: string
+        required: false
+        default: '0'
+
+      start-date:
+        description: '--start-date (YYYY-MM-DD). Cannot be used together with --days-back.'
+        type: string
+        required: false
+        default: ''
+
+      end-date:
+        description: '--end-date (YYYY-MM-DD). Required if --start-date is provided.'
+        type: string
+        required: false
+        default: ''
+
+      validate-count:
+        description: '--validate-count (validate first N occurrences of each event type)'
+        type: string
+        required: false
+        default: '3'
+
+      max-files-per-day:
+        description: '--max-files-per-day (limit .gz files scanned per day, 0 = all)'
+        type: string
+        required: false
+        default: '0'
+
+      # ── OPTIONAL: BOOLEAN FLAGS (checkboxes) ─────────────────────────────────
+      backend-events:
+        description: '--backend-events (validate backend events instead of client events)'
+        type: boolean
+        default: false
+
+      prod:
+        description: '--prod (validate against production environment, default is staging)'
+        type: boolean
+        default: false
+
+      validate-auto-applied:
+        description: '--validate-auto-applied (validate only auto-applied attributes, Section 5.1 & 5.2)'
+        type: boolean
+        default: false
+
+      verbose:
+        description: '--verbose (show detailed debug info including skipped events breakdown)'
+        type: boolean
+        default: false
+
+      # ── OPTIONAL: CHECKBOXES WITH VALUE FIELDS ───────────────────────────────
+      html:
+        description: '--html (check to generate HTML report)'
+        type: boolean
+        default: false
+
+      html-filename:
+        description: '--html filename (⚠️ only used when --html checkbox above is checked. Leave blank for default: validation_report.html)'
+        type: string
+        required: false
+        default: ''
+
+      output-filename:
+        description: '--output filename (JSON report is always generated. Leave blank for default: validation_report.json)'
+        type: string
+        required: false
+        default: ''
+
+      include-events:
+        description: '--include-events (⚠️ only valid when --validate-auto-applied is also checked. Check to force-include specific events in auto-applied sampling)'
+        type: boolean
+        default: false
+
+      include-events-value:
+        description: '--include-events value (⚠️ only used when --include-events checkbox above is checked. Comma-separated event names, e.g. "App Updated,Vault Unlocked")'
+        type: string
+        required: false
+        default: ''
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Validate inputs
+        env:
+          ACCOUNT_GUID: ${{ inputs['account-guid'] }}
+          ACCOUNT_GUID_HASH: ${{ inputs['account-guid-hash'] }}
+          START_DATE: ${{ inputs['start-date'] }}
+          END_DATE: ${{ inputs['end-date'] }}
+          DAYS_BACK: ${{ inputs['days-back'] }}
+        run: |
+          # Ensure exactly one of account-guid or account-guid-hash is provided
+          if [ -z "$ACCOUNT_GUID" ] && [ -z "$ACCOUNT_GUID_HASH" ]; then
+            echo "❌ ERROR: You must provide either --account-guid or --account-guid-hash."
+            exit 1
+          fi
+          if [ -n "$ACCOUNT_GUID" ] && [ -n "$ACCOUNT_GUID_HASH" ]; then
+            echo "❌ ERROR: Provide only one of --account-guid or --account-guid-hash, not both."
+            exit 1
+          fi
+
+          # Validate date format if provided (grep -Eq for portability across all runner images)
+          if [ -n "$START_DATE" ]; then
+            if ! echo "$START_DATE" | grep -Eq '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'; then
+              echo "❌ ERROR: Invalid format for --start-date. Expected YYYY-MM-DD."
+              exit 1
+            fi
+          fi
+          if [ -n "$END_DATE" ]; then
+            if ! echo "$END_DATE" | grep -Eq '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'; then
+              echo "❌ ERROR: Invalid format for --end-date. Expected YYYY-MM-DD."
+              exit 1
+            fi
+          fi
+
+          # start-date and end-date must both be provided together
+          if [ -n "$START_DATE" ] && [ -z "$END_DATE" ]; then
+            echo "❌ ERROR: --end-date is required when --start-date is provided."
+            exit 1
+          fi
+          if [ -z "$START_DATE" ] && [ -n "$END_DATE" ]; then
+            echo "❌ ERROR: --start-date is required when --end-date is provided."
+            exit 1
+          fi
+
+          # days-back and start-date/end-date are mutually exclusive
+          if [ "$DAYS_BACK" != "0" ] && [ -n "$START_DATE" ]; then
+            echo "❌ ERROR: Cannot use --days-back together with --start-date/--end-date."
+            exit 1
+          fi
+
+          echo "✅ Input validation passed."
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install dependencies
+        run: |
+          pip install -r client-and-backend-htevents-validation/requirements.txt
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: ${{ secrets.AWS_REGION }}
+
+      - name: Build and run script
+        env:
+          ACCOUNT_GUID: ${{ inputs['account-guid'] }}
+          ACCOUNT_GUID_HASH: ${{ inputs['account-guid-hash'] }}
+          START_DATE: ${{ inputs['start-date'] }}
+          END_DATE: ${{ inputs['end-date'] }}
+          DAYS_BACK: ${{ inputs['days-back'] }}
+          PLATFORM: ${{ inputs.platform }}
+          VALIDATE_COUNT: ${{ inputs['validate-count'] }}
+          MAX_FILES: ${{ inputs['max-files-per-day'] }}
+          BACKEND_EVENTS: ${{ inputs['backend-events'] }}
+          PROD: ${{ inputs.prod }}
+          VALIDATE_AUTO_APPLIED: ${{ inputs['validate-auto-applied'] }}
+          VERBOSE: ${{ inputs.verbose }}
+          HTML: ${{ inputs.html }}
+          HTML_FILENAME: ${{ inputs['html-filename'] }}
+          OUTPUT_FILENAME: ${{ inputs['output-filename'] }}
+          INCLUDE_EVENTS: ${{ inputs['include-events'] }}
+          INCLUDE_EVENTS_VALUE: ${{ inputs['include-events-value'] }}
+        run: |
+          cd client-and-backend-htevents-validation
+
+          # Build args as a bash array to handle values with spaces safely
+          ARGS=()
+
+          # ── Account GUID ──────────────────────────────────────────────────────
+          if [ -n "$ACCOUNT_GUID" ]; then
+            ARGS+=(--account-guid "$ACCOUNT_GUID")
+          else
+            ARGS+=(--account-guid-hash "$ACCOUNT_GUID_HASH")
+          fi
+
+          # ── Platform ──────────────────────────────────────────────────────────
+          ARGS+=(--platform "$PLATFORM")
+          ARGS+=(--validate-count "$VALIDATE_COUNT")
+          ARGS+=(--max-files-per-day "$MAX_FILES")
+
+          # ── Date range ───────────────────────────────────────────────────────
+          if [ -n "$START_DATE" ]; then
+            ARGS+=(--start-date "$START_DATE" --end-date "$END_DATE")
+          elif [ "$DAYS_BACK" != "0" ]; then
+            ARGS+=(--days-back "$DAYS_BACK")
+          fi
+
+          # ── Boolean flags ─────────────────────────────────────────────────────
+          if [ "$BACKEND_EVENTS" = "true" ]; then ARGS+=(--backend-events); fi
+          if [ "$PROD" = "true" ]; then ARGS+=(--prod); fi
+          if [ "$VALIDATE_AUTO_APPLIED" = "true" ]; then ARGS+=(--validate-auto-applied); fi
+          if [ "$VERBOSE" = "true" ]; then ARGS+=(--verbose); fi
+
+          # ── --html (checkbox + optional filename) ────────────────────────────
+          if [ "$HTML" = "true" ]; then
+            if [ -n "$HTML_FILENAME" ]; then
+              ARGS+=(--html "$HTML_FILENAME")
+            else
+              ARGS+=(--html)
+            fi
+          fi
+
+          # ── --output (JSON always generated; filename configurable) ──────────
+          if [ -n "$OUTPUT_FILENAME" ]; then
+            ARGS+=(--output "$OUTPUT_FILENAME")
+          else
+            ARGS+=(--output validation_report.json)
+          fi
+
+          # ── --include-events (checkbox + value) ──────────────────────────────
+          if [ "$INCLUDE_EVENTS" = "true" ] && [ -n "$INCLUDE_EVENTS_VALUE" ]; then
+            ARGS+=(--include-events "$INCLUDE_EVENTS_VALUE")
+          fi
+
+          # ── Run the script ────────────────────────────────────────────────────
+          python3 s3_event_trait_validator.py "${ARGS[@]}"
+
+      - name: Upload HTML report
+        if: ${{ inputs.html == 'true' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: html-validation-report
+          path: |
+            client-and-backend-htevents-validation/*.html
+          retention-days: 7
+
+      - name: Upload JSON report
+        uses: actions/upload-artifact@v4
+        with:
+          name: json-validation-report
+          path: |
+            client-and-backend-htevents-validation/validation_report.json
+          retention-days: 7

@@ -1,0 +1,2 @@
+# S3 Event Trait Validator - Requirements
+boto3>=1.26.0

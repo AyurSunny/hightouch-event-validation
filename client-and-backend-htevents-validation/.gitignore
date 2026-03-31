@@ -1,0 +1,32 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+*.egg-info/
+.eggs/
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# macOS
+.DS_Store
+
+# Output files
+*.json
+*.html
+!README.md
+!validation_report.json
+!validation_report.html
+!validation_report_allinone_android_PropsAndTraits.html
+!validation_report_extraone_android_PropsAndTraits.html
+!validation_report_user_attributes.json
+
+# Virtual environment
+venv/
+env/
+.env

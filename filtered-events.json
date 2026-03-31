@@ -1,0 +1,21 @@
+{
+  "data": {
+    "getLiveSourceEvents": {
+      "events": []
+    }
+  },
+  "metadata": {
+    "source": "s3",
+    "account_guid": "example-guid-1234-5678-abcdefabcdef",
+    "user_id": "a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2",
+    "platform": "both",
+    "days_back": 0,
+    "date_range": [
+      "2026-02-04"
+    ],
+    "total_files_scanned": 4,
+    "total_files_with_matches": 0,
+    "total_events_found": 0,
+    "timestamp": "2026-02-04T16:54:42.486865"
+  }
+}

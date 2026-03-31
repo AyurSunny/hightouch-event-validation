@@ -1,0 +1,4 @@
+# Python dependencies for S3 Event Fetcher
+# Install: pip install -r requirements.txt
+
+boto3>=1.26.0

@@ -1,0 +1,82 @@
+# ========================================
+# OS Files
+# ========================================
+# macOS
+.DS_Store
+.AppleDouble
+.LSOverride
+
+# Windows
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+
+# ========================================
+# IDE / Editor Files
+# ========================================
+# IntelliJ / JetBrains
+.idea/
+*.iml
+*.iws
+out/
+
+# VSCode
+.vscode/
+
+# ========================================
+# JMeter Files
+# ========================================
+# Ignore all JMeter output logs and result files
+*.jtl
+*.log
+
+# But DO NOT ignore the expected-events.csv used by the script
+!jmeter/expected-events.csv
+
+# Ignore JMeter backups
+*.jmx~
+
+# ========================================
+# Python
+# ========================================
+__pycache__/
+*.pyc
+
+# ========================================
+# Node
+# ========================================
+node_modules/
+
+# ========================================
+# Temp & System Files
+# ========================================
+*.swp
+*.swo
+*.tmp
+*.temp
+
+# ========================================
+# Docker
+# ========================================
+# Ignore local Docker build artifacts
+*.tar
+*.img
+
+# Docker Compose override files
+docker-compose.override.yml
+
+# Ignore any temporary Docker build context folders
+**/.dockerignore~
+
+# Ignore local environment files often used for docker-compose
+.env
+.env.local
+
+# Ignore Docker volume mounts created locally
+docker-data/
+volumes/
+
+# S3 Event Fetcher outputs (un-ignore the demo file)
+# filtered-events.json
+python/__pycache__/
+*.pyc

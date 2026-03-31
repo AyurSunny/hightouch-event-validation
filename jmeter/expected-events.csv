@@ -1,0 +1,21 @@
+Event Name,Category
+Application Opened,Lifecycle Events
+Application Backgrounded,Lifecycle Events
+Application Updated,Lifecycle Events
+Screen Viewed,Screen View Events
+Button Clicked,Click Events
+Form Submitted,Click Events
+Navigation Click,Click Events
+External Link Click,Click Events
+User Signed In,KPI Events
+User Signed Out,KPI Events
+Feature Enabled,KPI Events
+Feature Disabled,KPI Events
+Settings Changed,KPI Events
+Notification Received,KPI Events
+Notification Opened,KPI Events
+Purchase Completed,KPI Events
+Subscription Started,KPI Events
+Profile Updated,KPI Events
+Search Performed,Other Events
+Item Added To Cart,Other Events
